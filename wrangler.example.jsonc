@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "apple-health-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-14",
+  // nodejs_compat: needed by the MCP SDK.
+  // global_fetch_strictly_public: needed so Claude's OAuth client (CIMD) can be fetched safely.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "vars": {
+    // Your IANA time zone (e.g. "America/New_York"), used to decide which day a sample belongs to.
+    "TIMEZONE": "Asia/Taipei"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "apple-health",
+      // Paste the database_id printed by `npx wrangler d1 create apple-health`.
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // OAuth grants and tokens (stored hashed by the library).
+      "binding": "OAUTH_KV",
+      // Paste the id printed by `npx wrangler kv namespace create OAUTH_KV`.
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ],
+  // Once a day at 20:17 UTC (04:17 in Taipei; change it to suit your time zone): compact old heart-rate and step samples.
+  "triggers": { "crons": ["17 20 * * *"] },
+  "observability": { "enabled": true }
+  // Secrets (set with `npx wrangler secret put <NAME>`, never put them here):
+  //   INGEST_TOKEN    - the iPhone Shortcut sends this to POST /ingest
+  //   OWNER_PASSWORD  - the passphrase you type once when connecting Claude (OAuth sign-in page)
+  //   MCP_API_KEY     - optional; lets a client use "API key / Bearer" instead of OAuth
+}

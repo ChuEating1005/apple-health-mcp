@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+dist/
+*.log
+.DS_Store
+.secrets*
+!.dev.vars.example
+# Your own config (holds your D1 / KV ids); copy it from wrangler.example.jsonc
+wrangler.jsonc
