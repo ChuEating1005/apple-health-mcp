@@ -37,7 +37,7 @@ Claude ──/mcp (OAuth，登入時輸入 OWNER_PASSWORD)──▶ Worker ─�
 需要 Node.js 22.19 以上和一個 Cloudflare 帳號（免費方案就夠）。
 
 ```bash
-git clone <這個 repo 的網址> apple-health-mcp
+git clone https://github.com/ChuEating1005/apple-health-mcp.git
 cd apple-health-mcp
 npm install
 cp wrangler.example.jsonc wrangler.jsonc   # 你自己的設定，不會進 git
@@ -161,3 +161,7 @@ npm run dev                        # http://localhost:8787
 ## 舊資料自動整理
 
 每天 20:17 UTC（台灣時間 04:17）會把 90 天前的心率和步數，壓縮成每天每個來源一筆的統計（`daily_stats`），並刪除那些逐筆紀錄。每日平均、最低、最高和總和不變；睡眠、HRV、靜止心率不受影響。保留天數在 `src/compact.ts` 的 `KEEP_DAYS`，執行時間在 `wrangler.jsonc` 的 `triggers`。
+
+## 授權
+
+[MIT](LICENSE)

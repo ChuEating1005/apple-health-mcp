@@ -41,7 +41,7 @@ The sign-in page is in Traditional Chinese; edit `src/auth.ts` to change the tex
 You need Node.js 22.19 or later and a Cloudflare account (the free plan is enough).
 
 ```bash
-git clone <this repo's URL> apple-health-mcp
+git clone https://github.com/ChuEating1005/apple-health-mcp.git
 cd apple-health-mcp
 npm install
 cp wrangler.example.jsonc wrangler.jsonc   # your own config, ignored by git
@@ -169,3 +169,7 @@ npm run typecheck
 ## Cleanup of old data
 
 Once a day, at 20:17 UTC, heart rate and step samples older than 90 days are compacted into one row per day and source (`daily_stats`) and the individual samples are deleted. Daily average, min, max and totals stay the same. Sleep, HRV, resting heart rate and other metrics are not affected. Change the retention with `KEEP_DAYS` in `src/compact.ts` and the schedule under `triggers` in `wrangler.jsonc`.
+
+## License
+
+[MIT](LICENSE)
