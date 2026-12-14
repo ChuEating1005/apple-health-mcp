@@ -32,3 +32,14 @@ CREATE TABLE IF NOT EXISTS daily_stats (
   received_at INTEGER NOT NULL,
   PRIMARY KEY (metric, date, source)
 ) WITHOUT ROWID;
+
+-- Heart rate and cadence of each run, saved before its samples are compacted (see src/running.ts).
+CREATE TABLE IF NOT EXISTS run_stats (
+  start_ms INTEGER PRIMARY KEY, -- run start, Unix epoch milliseconds (UTC)
+  end_ms   INTEGER NOT NULL,
+  hr_n     INTEGER NOT NULL DEFAULT 0, -- heart-rate samples behind avg_hr / max_hr
+  avg_hr   REAL,
+  max_hr   REAL,
+  steps_ms INTEGER NOT NULL DEFAULT 0, -- time covered by the step samples behind cadence
+  cadence  REAL                        -- steps per minute
+);

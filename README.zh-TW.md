@@ -171,9 +171,19 @@ npm test                           # 用模擬資料測試，不需要 Cloudflar
 - `schema.sql`：D1 資料表
 - `wrangler.example.jsonc`：Worker 設定範本，複製成 `wrangler.jsonc` 使用
 
+## 更新版本
+
+`git pull` 之後，先建立新的資料表再部署，不會動到現有資料：
+
+```bash
+npm install
+npm run db:init:remote
+npx wrangler deploy
+```
+
 ## 舊資料自動整理
 
-每天 20:17 UTC（台灣時間 04:17）會把 90 天前的心率和步數，壓縮成每天每個來源一筆的統計（`daily_stats`），並刪除那些逐筆紀錄。每日平均、最低、最高和總和不變；睡眠、HRV、靜止心率不受影響。跑姿資料保留逐筆，因為百分位數和疲勞變化需要它們；一週跑四次，一年大約增加 30 萬筆。保留天數在 `src/compact.ts` 的 `KEEP_DAYS`，執行時間在 `wrangler.jsonc` 的 `triggers`。
+每天 20:17 UTC（台灣時間 04:17）會把 90 天前的心率和步數，壓縮成每天每個來源一筆的統計（`daily_stats`），並刪除那些逐筆紀錄。刪除前會先存下每次跑步的平均、最高心率和步頻（`run_stats`），所以 `get_running_form` 查舊的跑步仍然看得到，只有 `split_min` 分段裡的心率會消失。每日平均、最低、最高和總和不變；睡眠、HRV、靜止心率不受影響。跑姿資料保留逐筆，因為百分位數和疲勞變化需要它們；一週跑四次，一年大約增加 30 萬筆。保留天數在 `src/compact.ts` 的 `KEEP_DAYS`，執行時間在 `wrangler.jsonc` 的 `triggers`。
 
 ## 授權
 

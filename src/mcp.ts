@@ -90,7 +90,7 @@ export function createServer(env: Env): McpServer {
         "first versus last third shows drift with fatigue. stride = metres per step (typically 0.7-1.3, longer when faster); vertical_osc = bounce per step in cm (typically 6-13, lower usually means less wasted effort); " +
         "ground_contact = ms each foot is on the ground (typically 200-300, shorter when faster). All are Apple Watch estimates and change with pace, so compare runs of similar effort. " +
         "Set split_min (for example 5 or 10) to also get averages for every few minutes of each run, to see how form and heart rate develop. " +
-        "Use this instead of reading raw running_* samples. Runs are detected from Apple Watch running-form samples; distance and pace are not available. " +
+        "Use this instead of reading raw running_* samples. Runs are detected from Apple Watch running-form samples; distance and pace are not available. For runs older than 90 days, splits have no heart rate. " +
         "Default: the last 14 days; max 92 days (14 with split_min); only the newest 30 runs are returned.",
       inputSchema: z.object({
         start_date: dateField.describe("First day, YYYY-MM-DD in the owner's time zone. Default: 13 days before end_date."),

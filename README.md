@@ -178,9 +178,19 @@ npm test                          # simulated data, no Cloudflare account needed
 - `schema.sql`: D1 tables
 - `wrangler.example.jsonc`: Worker config template; copy it to `wrangler.jsonc`
 
+## Updating
+
+After `git pull`, create any new tables before you deploy. Existing data is not changed:
+
+```bash
+npm install
+npm run db:init:remote
+npx wrangler deploy
+```
+
 ## Cleanup of old data
 
-Once a day, at 20:17 UTC, heart rate and step samples older than 90 days are compacted into one row per day and source (`daily_stats`) and the individual samples are deleted. Daily average, min, max and totals stay the same. Sleep, HRV, resting heart rate and other metrics are not affected. Running form keeps every sample, because percentiles and fatigue drift need them; four runs a week add very roughly 300,000 rows a year. Change the retention with `KEEP_DAYS` in `src/compact.ts` and the schedule under `triggers` in `wrangler.jsonc`.
+Once a day, at 20:17 UTC, heart rate and step samples older than 90 days are compacted into one row per day and source (`daily_stats`) and the individual samples are deleted. Before that, the average and maximum heart rate and the cadence of each run are saved (`run_stats`), so `get_running_form` still shows them for old runs; only heart rate within `split_min` rows is lost. Daily average, min, max and totals stay the same. Sleep, HRV, resting heart rate and other metrics are not affected. Running form keeps every sample, because percentiles and fatigue drift need them; four runs a week add very roughly 300,000 rows a year. Change the retention with `KEEP_DAYS` in `src/compact.ts` and the schedule under `triggers` in `wrangler.jsonc`.
 
 ## License
 

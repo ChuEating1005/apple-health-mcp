@@ -1,12 +1,13 @@
 import type { Env } from "./env";
+import { saveRunStats } from "./running";
 import { addDays, localDate, startOfLocalDay, todayLocal } from "./time";
 
 /** High-volume metrics whose individual samples are only kept for a while. */
 export const COMPACTED_METRICS = ["heart_rate", "steps"];
 export const KEEP_DAYS = 90;
 
-// Per run. Keeps a run within D1's free limits (50 queries per invocation, 100,000 row writes a
-// day, 3 writes per deleted sample); a backlog is worked off over the following nights.
+// Per nightly run. Keeps it within D1's free limits (50 queries per invocation: 3 per day and metric
+// plus 5 for run statistics; 100,000 row writes a day, 3 writes per deleted sample); a backlog is worked off over the following nights.
 const MAX_DAYS_PER_METRIC = 7;
 const MAX_SAMPLES = 10_000;
 
@@ -25,6 +26,15 @@ export async function compactOldSamples(env: Env): Promise<{ metric: string; dat
   const cutoff = startOfLocalDay(firstRawDate(tz), tz);
   const done: { metric: string; date: string; samples: number }[] = [];
   let total = 0;
+
+  // Must succeed before anything is deleted: an error here leaves all samples in place.
+  const first = await env.DB.prepare(
+    "SELECT MIN(start_ms) AS ms FROM samples WHERE metric IN (SELECT value FROM json_each(?1)) AND start_ms < ?2 AND value IS NOT NULL",
+  )
+    .bind(JSON.stringify(COMPACTED_METRICS), cutoff)
+    .first<{ ms: number | null }>();
+  if (!first || first.ms === null) return done;
+  await saveRunStats(env, first.ms, cutoff);
 
   for (const metric of COMPACTED_METRICS) {
     for (let i = 0; i < MAX_DAYS_PER_METRIC && total < MAX_SAMPLES; i++) {

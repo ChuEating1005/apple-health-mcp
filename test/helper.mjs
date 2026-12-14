@@ -29,6 +29,9 @@ export async function startWorker() {
   };
   return {
     stop: () => mf.dispose(),
+    db,
+    /** Runs the nightly job. */
+    nightly: async () => (await mf.getWorker()).scheduled({ cron: "17 20 * * *" }),
     ingest: async (samples) => JSON.parse(await post("/ingest", { samples })),
     /** Calls a tool and returns its raw text. */
     callText: async (name, args = {}) => {
