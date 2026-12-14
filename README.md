@@ -2,7 +2,7 @@
 
 English | [繁體中文](README.zh-TW.md)
 
-Upload your iPhone's health data (sleep, HRV, heart rate, resting heart rate, steps, VO2 max) to your own Cloudflare Worker with a daily Shortcut, then read it from Claude as a custom connector. The data is stored only in your own Cloudflare account (a D1 database).
+Upload your iPhone's health data (sleep, HRV, heart rate, resting heart rate, steps, VO2 max, running form) to your own Cloudflare Worker with a daily Shortcut, then read it from Claude as a custom connector. The data is stored only in your own Cloudflare account (a D1 database).
 
 ```
 iPhone Shortcut ──POST /ingest (INGEST_TOKEN)──▶ Worker ──▶ D1
@@ -16,11 +16,17 @@ Each deployment serves one person. There are no user accounts: whoever has `OWNE
 | Tool | Returns |
 | --- | --- |
 | `list_metrics` | Which metrics are synced, how many samples each has, and the latest sample time |
+| `get_recovery` | **Daily overview in one call:** sleep and its stages, HRV, resting heart rate, steps and latest VO2 max, one row per day, week or month |
+| `get_running_form` | **One row per run:** heart rate, cadence, stride length, vertical oscillation and ground contact time, with percentiles and first-third vs last-third averages. `split_min` adds a row for every few minutes |
 | `get_sleep` | Bedtime, wake time, and minutes asleep, core, deep, REM and awake for each night |
 | `get_hrv` | Daily HRV (SDNN, ms) average, min and max, or individual readings |
 | `get_heart_rate` | Daily resting heart rate, plus heart rate average, min and max, or individual readings for a few days |
 | `get_steps` | Daily steps (iPhone and Apple Watch are not added together) |
-| `get_metric` | Any other metric your Shortcut sends, such as `vo2_max` or `active_energy` |
+| `get_metric` | Any other metric your Shortcut sends, such as `vo2_max` or `active_energy`. `interval_min` returns avg/min/max per interval instead of raw readings |
+
+Answers are compact tables (`columns` and `rows`), so they take little of Claude's context.
+
+Runs are detected from Apple Watch running-form samples: a pause of more than 10 minutes starts a new run. At most the newest 30 runs are returned. Cadence needs individual step samples during the run, not daily totals. Distance and pace are not available.
 
 Dates use the `TIMEZONE` set in `wrangler.jsonc`. A night's sleep is labelled with the day you woke up; segments ending after 18:00 count towards the next morning.
 
@@ -99,6 +105,9 @@ In the Shortcuts app, create a shortcut named "Upload health data". Build one gr
 | Heart rate | Heart Rate | `heart_rate` | `count/min` |
 | Steps | Steps | `steps` | `count` |
 | VO2 max (optional) | Cardio Fitness | `vo2_max` | `mL/kg/min` |
+| Stride length (optional) | Running Stride Length | `running_stride_length` | `m` |
+| Vertical oscillation (optional) | Running Vertical Oscillation | `running_vertical_oscillation` | `cm` |
+| Ground contact time (optional) | Running Ground Contact Time | `running_ground_contact_time` | `ms` |
 
 The actions in each group:
 
@@ -153,6 +162,7 @@ cp .dev.vars.example .dev.vars    # then edit the values
 npm run db:init:local
 npm run dev                       # http://localhost:8787
 npm run typecheck
+npm test                          # simulated data, no Cloudflare account needed
 ```
 
 ## Files
@@ -162,13 +172,15 @@ npm run typecheck
 - `src/ingest.ts`: `POST /ingest`
 - `src/mcp.ts`: MCP tools
 - `src/queries.ts`: queries, daily statistics, sleep nights
+- `src/recovery.ts`: daily overview
+- `src/running.ts`: run detection and running form
 - `src/compact.ts`: cleanup of old samples
 - `schema.sql`: D1 tables
 - `wrangler.example.jsonc`: Worker config template; copy it to `wrangler.jsonc`
 
 ## Cleanup of old data
 
-Once a day, at 20:17 UTC, heart rate and step samples older than 90 days are compacted into one row per day and source (`daily_stats`) and the individual samples are deleted. Daily average, min, max and totals stay the same. Sleep, HRV, resting heart rate and other metrics are not affected. Change the retention with `KEEP_DAYS` in `src/compact.ts` and the schedule under `triggers` in `wrangler.jsonc`.
+Once a day, at 20:17 UTC, heart rate and step samples older than 90 days are compacted into one row per day and source (`daily_stats`) and the individual samples are deleted. Daily average, min, max and totals stay the same. Sleep, HRV, resting heart rate and other metrics are not affected. Running form keeps every sample, because percentiles and fatigue drift need them; four runs a week add very roughly 300,000 rows a year. Change the retention with `KEEP_DAYS` in `src/compact.ts` and the schedule under `triggers` in `wrangler.jsonc`.
 
 ## License
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | 繁體中文
 
-把 iPhone 的健康資料（睡眠、HRV、心率、靜止心率、步數、最大攝氧量）用捷徑每天上傳到你自己的 Cloudflare Worker，再當成 Claude 的自訂連接器來讀。資料只存在你自己的 Cloudflare 帳號裡（D1 資料庫）。
+把 iPhone 的健康資料（睡眠、HRV、心率、靜止心率、步數、最大攝氧量、跑姿）用捷徑每天上傳到你自己的 Cloudflare Worker，再當成 Claude 的自訂連接器來讀。資料只存在你自己的 Cloudflare 帳號裡（D1 資料庫）。
 
 ```
 iPhone 捷徑 ──POST /ingest (INGEST_TOKEN)──▶ Worker ──▶ D1
@@ -14,11 +14,17 @@ Claude ──/mcp (OAuth，登入時輸入 OWNER_PASSWORD)──▶ Worker ─�
 | 工具 | 內容 |
 | --- | --- |
 | `list_metrics` | 已同步哪些資料、每種多少筆、最後一筆時間（先用它確認資料新不新） |
+| `get_recovery` | **一次看完每日狀態**：睡眠與各階段、HRV、靜止心率、步數、最新 VO2 max，每天、每週或每月一列 |
+| `get_running_form` | **每次跑步一列**：心率、步頻、步幅、垂直振幅、觸地時間，含百分位數和前三分之一與後三分之一的平均。加 `split_min` 會再列出每幾分鐘的變化 |
 | `get_sleep` | 每晚的上床、起床時間，總睡眠、核心、深層、REM、清醒分鐘數 |
 | `get_hrv` | 每日 HRV（SDNN，毫秒）平均、最低、最高，或逐筆 |
 | `get_heart_rate` | 每日靜止心率，以及心率平均、最低、最高，或某幾天的逐筆 |
 | `get_steps` | 每日步數（iPhone 和 Apple Watch 不會重複加總） |
-| `get_metric` | 捷徑送上來的任何其他資料（例如 `vo2_max`、`active_energy`） |
+| `get_metric` | 捷徑送上來的任何其他資料（例如 `vo2_max`、`active_energy`）。加 `interval_min` 會回傳每段時間的平均、最低、最高，不用讀逐筆 |
+
+回傳格式是精簡表格（`columns` 和 `rows`），少佔 Claude 的 context。
+
+跑步是從 Apple Watch 的跑姿資料判斷的：停超過 10 分鐘就算新的一次，最多回傳最近 30 次。步頻需要跑步當下的逐筆步數，只有每日總步數時不會顯示。沒有距離和配速。
 
 日期一律用 `wrangler.jsonc` 裡的 `TIMEZONE`（範本是 `Asia/Taipei`，請改成你的時區）。睡眠算在「起床那天」，18:00 以後結束的片段算到隔天早上。
 
@@ -93,6 +99,9 @@ npx wrangler d1 execute apple-health --remote --command "DELETE FROM samples WHE
 | 心率 | 心率 Heart Rate | `heart_rate` | `count/min` |
 | 步數 | 步數 Steps | `steps` | `count` |
 | 最大攝氧量（選用） | 心肺適能 Cardio Fitness | `vo2_max` | `mL/kg/min` |
+| 步幅（選用） | 跑步步幅 Running Stride Length | `running_stride_length` | `m` |
+| 垂直振幅（選用） | 跑步垂直振幅 Running Vertical Oscillation | `running_vertical_oscillation` | `cm` |
+| 觸地時間（選用） | 跑步觸地時間 Running Ground Contact Time | `running_ground_contact_time` | `ms` |
 
 每一組的動作（括號內是英文介面名稱）：
 
@@ -146,6 +155,7 @@ Cloudflare 免費方案：Workers 每天 10 萬次請求、D1 5 GB 儲存、KV �
 cp .dev.vars.example .dev.vars    # 改裡面的值
 npm run db:init:local
 npm run dev                        # http://localhost:8787
+npm test                           # 用模擬資料測試，不需要 Cloudflare 帳號
 ```
 
 ## 檔案
@@ -155,12 +165,15 @@ npm run dev                        # http://localhost:8787
 - `src/ingest.ts`：`POST /ingest`
 - `src/mcp.ts`：MCP 工具
 - `src/queries.ts`：查詢、每日彙整、睡眠分段
+- `src/recovery.ts`：每日狀態總覽
+- `src/running.ts`：判斷跑步、計算跑姿
+- `src/compact.ts`：舊資料整理
 - `schema.sql`：D1 資料表
 - `wrangler.example.jsonc`：Worker 設定範本，複製成 `wrangler.jsonc` 使用
 
 ## 舊資料自動整理
 
-每天 20:17 UTC（台灣時間 04:17）會把 90 天前的心率和步數，壓縮成每天每個來源一筆的統計（`daily_stats`），並刪除那些逐筆紀錄。每日平均、最低、最高和總和不變；睡眠、HRV、靜止心率不受影響。保留天數在 `src/compact.ts` 的 `KEEP_DAYS`，執行時間在 `wrangler.jsonc` 的 `triggers`。
+每天 20:17 UTC（台灣時間 04:17）會把 90 天前的心率和步數，壓縮成每天每個來源一筆的統計（`daily_stats`），並刪除那些逐筆紀錄。每日平均、最低、最高和總和不變；睡眠、HRV、靜止心率不受影響。跑姿資料保留逐筆，因為百分位數和疲勞變化需要它們；一週跑四次，一年大約增加 30 萬筆。保留天數在 `src/compact.ts` 的 `KEEP_DAYS`，執行時間在 `wrangler.jsonc` 的 `triggers`。
 
 ## 授權
 

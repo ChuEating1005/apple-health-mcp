@@ -67,6 +67,38 @@ export async function listMetrics(env: Env): Promise<MetricInfo[]> {
 
 const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
 
+/** Keeps about four significant digits, so a 0.943 m stride does not become 0.9. */
+export function autoRound(n: number): number {
+  const size = Math.abs(n);
+  return round(n, size >= 100 ? 1 : size >= 10 ? 2 : 3);
+}
+
+/** Average, min and max per fixed interval, aggregated inside D1. */
+export async function intervalStats(
+  env: Env,
+  metric: string,
+  range: DateRange,
+  tz: string,
+  minutes: number,
+  limit: number,
+): Promise<(string | number)[][]> {
+  const { results } = await env.DB.prepare(
+    `SELECT CAST((start_ms - ?2) / ?4 AS INTEGER) AS slot, COUNT(*) AS n, SUM(value) AS total, MIN(value) AS low, MAX(value) AS high
+       FROM samples
+      WHERE metric = ?1 AND start_ms >= ?2 AND start_ms < ?3 AND value IS NOT NULL
+      GROUP BY 1 ORDER BY 1 LIMIT ?5`,
+  )
+    .bind(metric, range.fromMs, range.toMs, minutes * 60_000, limit)
+    .all<{ slot: number; n: number; total: number; low: number; high: number }>();
+  return results.map((r) => [
+    localDateTime(range.fromMs + r.slot * minutes * 60_000, tz),
+    autoRound(r.total / r.n),
+    autoRound(r.low),
+    autoRound(r.high),
+    r.n,
+  ]);
+}
+
 interface DailyRow {
   date: string;
   source: string;
@@ -142,8 +174,8 @@ export async function dailyStats(env: Env, metric: string, range: DateRange, tz:
   }
   return [...days.values()].map((d) =>
     mode === "sum"
-      ? { date: d.date, count: d.n, sum: round(d.total, 0) }
-      : { date: d.date, count: d.n, avg: round(d.total / d.n), min: round(d.low), max: round(d.high) },
+      ? { date: d.date, count: d.n, sum: autoRound(d.total) }
+      : { date: d.date, count: d.n, avg: autoRound(d.total / d.n), min: autoRound(d.low), max: autoRound(d.high) },
   );
 }
 
